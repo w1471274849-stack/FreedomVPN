@@ -1,133 +1,176 @@
 
 package com.freedomvpn.app
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.content.Intent
 import android.net.VpnService
-import android.os.Build
-import android.os.ParcelFileDescriptor
+import android.content.Intent
+import android.os.IBinder
 import android.util.Log
 
-class FreedomVpnService : VpnService() {
+import io.nekohasekai.libbox.Libbox
+import io.nekohasekai.libbox.SetupOptions
+import io.nekohasekai.libbox.CommandServer
+import io.nekohasekai.libbox.CommandServerHandler
+import io.nekohasekai.libbox.SystemProxyStatus
+import io.nekohasekai.libbox.OverrideOptions
+import io.nekohasekai.libbox.StringIterator
+
+class FreedomVpnService : VpnService(), CommandServerHandler {
 
     companion object {
+        private const val TAG = "FreedomVPN"
+
         const val ACTION_START =
             "com.freedomvpn.app.START_VPN"
 
         const val ACTION_STOP =
             "com.freedomvpn.app.STOP_VPN"
-
-        private const val TAG = "FreedomVPN"
-        private const val CHANNEL_ID = "freedom_vpn_channel"
-        private const val NOTIFICATION_ID = 1001
     }
 
-    private var vpnInterface: ParcelFileDescriptor? = null
+    private var commandServer: CommandServer? = null
+
+    private var engineReady = false
 
     private var isRunning = false
 
-    override fun onStartCommand(
-        intent: Intent?,
-        flags: Int,
-        startId: Int
-    ): Int {
-        when (intent?.action) {
-            ACTION_START -> startVpn()
-            ACTION_STOP -> stopVpn()
-            else -> Log.w(TAG, "Unknown VPN action")
-        }
-
-        return START_NOT_STICKY
+ 
+    override fun connectSSHAgent(): Int {
+        Log.i(TAG, "SSH agent is not enabled")
+        return 0
     }
 
-    private fun startVpn() {
-        if (isRunning) {
-            Log.i(TAG, "VPN is already running")
-            return
+ 
+    override fun getSystemProxyStatus(): SystemProxyStatus {
+        return SystemProxyStatus().apply {
+            setAvailable(false)
+            setEnabled(false)
+        }
+    }
+
+        return SystemProxyStatus().apply {
+            setEnabled(false)
+            setAvailable(false)
+        }
+    }
+
+    override fun serviceReload() {
+        Log.i(TAG, "Service reload requested")
+    }
+
+    override fun serviceStop() {
+        stopEngine()
+    }
+
+    override fun setSystemProxyEnabled(enabled: Boolean) {
+        Log.i(TAG, "System proxy request: $enabled")
+    }
+
+    override fun triggerNativeCrash() {
+        Log.w(TAG, "Native crash request ignored")
+    }
+
+    override fun writeDebugMessage(message: String) {
+        Log.d(TAG, message)
+    }
+
+    private fun initializeEngine() {
+        if (engineReady) return
+
+        val baseDir = filesDir
+        val workingDir =
+            getExternalFilesDir(null) ?: filesDir
+        val tempDir = cacheDir
+
+        baseDir.mkdirs()
+        workingDir.mkdirs()
+        tempDir.mkdirs()
+
+        val options = SetupOptions().apply {
+            setBasePath(baseDir.absolutePath)
+            setWorkingPath(workingDir.absolutePath)
+            setTempPath(tempDir.absolutePath)
+            setFixAndroidStack(true)
+            setCommandServerListenPort(0)
+            setCommandServerSecret("")
+            setLogMaxLines(3000)
+            setDebug(false)
+            setCrashReportSource("FreedomVPN")
+            setAppVersion("1")
+            setAppMarketingVersion("1.0")
+            setOomKillerEnabled(false)
+            setOomKillerDisabled(true)
+            setOomMemoryLimit(0L)
+            setPowerReportEnabled(false)
+            setPlatformMetadata("Android")
         }
 
+        Libbox.setup(options)
+
+        engineReady = true
+        Log.i(TAG, "sing-box engine initialized")
+    }
+
+    private fun startCommandServer() {
         try {
-            startForeground(
-                NOTIFICATION_ID,
-                createNotification()
+            val platform = FreedomPlatformInterface(this)
+
+            val server = Libbox.newCommandServer(
+                this,
+                platform
             )
 
-            Log.i(TAG, "VPN service foreground started")
+            server.start()
 
-            // 下一阶段由 sing-box libbox 接管 TUN 创建。
-            // 在引擎尚未接入前，不建立空 TUN，
-            // 避免手机网络流量被截断。
+            commandServer = server
 
-            Log.i(TAG, "Waiting for sing-box engine")
+            Log.i(
+                TAG,
+                "sing-box command server started"
+            )
+
         } catch (e: Exception) {
-            Log.e(TAG, "VPN start failed", e)
-            stopVpn()
+            Log.e(
+                TAG,
+                "Command server start failed",
+                e
+            )
+            throw e
         }
     }
 
-    private fun stopVpn() {
+    private fun startProxy(configContent: String) {
+        val server = commandServer
+            ?: throw IllegalStateException(
+                "Command server is not ready"
+            )
+
+        if (configContent.isBlank()) {
+            throw IllegalArgumentException(
+                "VPN configuration is empty"
+            )
+        }
+
+        val options = OverrideOptions()
+
+        server.startOrReloadService(
+            configContent,
+            options
+        )
+
+        isRunning = true
+
+        Log.i(TAG, "sing-box service started")
+    }
+
+    private fun stopEngine() {
         try {
-            vpnInterface?.close()
-            vpnInterface = null
+            commandServer?.closeService()
+            commandServer?.close()
+            commandServer = null
 
             isRunning = false
 
-            Log.i(TAG, "VPN interface closed")
+            Log.i(TAG, "sing-box engine stopped")
         } catch (e: Exception) {
-            Log.e(TAG, "VPN stop failed", e)
-        }
-
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
-    }
-
-    private fun createNotification(): Notification {
-        val manager =
-            getSystemService(NotificationManager::class.java)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "FreedomVPN VPN 服务",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "显示 FreedomVPN 运行状态"
-                setShowBadge(false)
-            }
-
-            manager.createNotificationChannel(channel)
-        }
-
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
-                .setContentTitle("FreedomVPN")
-                .setContentText("VPN 服务正在准备")
-                .setSmallIcon(android.R.drawable.stat_sys_warning)
-                .setOngoing(true)
-                .setCategory(Notification.CATEGORY_SERVICE)
-                .build()
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-                .setContentTitle("FreedomVPN")
-                .setContentText("VPN 服务正在准备")
-                .setSmallIcon(android.R.drawable.stat_sys_warning)
-                .setOngoing(true)
-                .build()
+            Log.e(TAG, "Stop engine failed", e)
         }
     }
-
-    override fun onRevoke() {
-        Log.w(TAG, "VPN permission revoked")
-        stopVpn()
-        super.onRevoke()
-    }
-
-    override fun onDestroy() {
-        Log.i(TAG, "FreedomVPN service destroyed")
-        stopVpn()
-        super.onDestroy()
-    }
-}
