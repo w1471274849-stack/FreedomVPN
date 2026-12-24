@@ -1,6 +1,7 @@
 
 package com.freedomvpn.app
 
+import androidx.compose.ui.platform.LocalContext
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -50,8 +51,10 @@ fun FreedomVPNApp() {
     var lightTheme by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableIntStateOf(0) }
 
+val context = LocalContext.current
+
 val subscriptionRepository = remember {
-    SubscriptionRepository(applicationContext)
+    SubscriptionRepository(context)
 }
     var nodes by remember {
         mutableStateOf(
