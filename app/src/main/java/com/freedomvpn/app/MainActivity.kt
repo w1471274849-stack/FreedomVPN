@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.freedomvpn.app.data.SubscriptionRepository
 import com.freedomvpn.app.ui.SubscriptionScreen
+import com.freedomvpn.app.data.ManualVpnNode
+import com.freedomvpn.app.ui.ManualNodeScreen
 
 private val Navy = Color(0xFF081426)
 private val CardBlue = Color(0xFF142944)
