@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.freedomvpn.app.data.SubscriptionRepository
+import com.freedomvpn.app.ui.SubscriptionScreen
 
 private val Navy = Color(0xFF081426)
 private val CardBlue = Color(0xFF142944)
@@ -29,7 +31,8 @@ private val MutedText = Color(0xFF91A8C3)
 data class VpnNode(
     val name: String,
     val flag: String,
-    val location: String
+    val location: String,
+    val protocol: String = ""
 )
 
 class MainActivity : ComponentActivity() {
@@ -47,14 +50,24 @@ fun FreedomVPNApp() {
     var lightTheme by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableIntStateOf(0) }
 
-    val nodes = listOf(
-        VpnNode("美国", "🇺🇸", "United States"),
-        VpnNode("日本", "🇯🇵", "Japan"),
-        VpnNode("香港", "🇭🇰", "Hong Kong"),
-        VpnNode("新加坡", "🇸🇬", "Singapore")
-    )
+    val subscriptionRepository = remember {
+        SubscriptionRepository()
+    }
 
-    var selectedNode by remember { mutableStateOf(nodes[0]) }
+    var nodes by remember {
+        mutableStateOf(
+            listOf(
+                VpnNode("美国", "🇺🇸", "United States"),
+                VpnNode("日本", "🇯🇵", "Japan"),
+                VpnNode("香港", "🇭🇰", "Hong Kong"),
+                VpnNode("新加坡", "🇸🇬", "Singapore")
+            )
+        )
+    }
+
+    var selectedNode by remember {
+        mutableStateOf(nodes[0])
+    }
 
     val bg = if (lightTheme) Color(0xFFF2F6FC) else Navy
     val card = if (lightTheme) Color.White else CardBlue
@@ -98,7 +111,6 @@ fun FreedomVPNApp() {
                 }
             }
 
-            // 页面内容区域：根据 selectedTab 显示不同页面
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -106,46 +118,73 @@ fun FreedomVPNApp() {
             ) {
                 when (selectedTab) {
                     0 -> HomePage(
-                        connected, { connected = !connected },
-                        selectedNode, card, fg, secondary
+                        connected,
+                        { connected = !connected },
+                        selectedNode,
+                        card,
+                        fg,
+                        secondary
                     )
 
                     1 -> NodePage(
-                        nodes, selectedNode,
+                        nodes,
+                        selectedNode,
                         { selectedNode = it },
-                        card, fg, secondary
+                        card,
+                        fg,
+                        secondary
                     )
 
                     2 -> MonitorPage(card, fg, secondary)
 
-                    3 -> ProfilePage(card, fg, secondary, lightTheme)
+                    3 -> SubscriptionScreen(
+                        repository = subscriptionRepository,
+                        onNodesImported = { importedNodes ->
+                            val newNodes = importedNodes.map { node ->
+                                VpnNode(
+                                    name = node.name,
+                                    flag = "🌐",
+                                    location = node.protocol,
+                                    protocol = node.protocol
+                                )
+                            }
+
+                            nodes = (nodes + newNodes)
+                                .distinctBy { it.name + it.protocol }
+                          }
+                    )
+
+                    4 -> ProfilePage(
+                        card,
+                        fg,
+                        secondary,
+                        lightTheme
+                    )
                 }
             }
-
-            // 官方底部导航栏
+            // 底部五个导航页面
             NavigationBar(
                 containerColor = card
             ) {
-                val tabs = listOf("首页", "节点", "监控", "我的")
+                val tabs = listOf("首页", "节点", "监控", "订阅", "我的")
+                val icons = listOf("⌂", "◎", "▥", "⇧", "●")
 
                 tabs.forEachIndexed { index, title ->
                     NavigationBarItem(
                         selected = selectedTab == index,
                         onClick = { selectedTab = index },
-                        icon = {
-                            Text(
-                                listOf("⌂", "◎", "▥", "●")[index],
-                                fontSize = 20.sp
-                            )
-                        },
+                        icon = { Text(icons[index], fontSize = 20.sp) },
                         label = { Text(title) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = AccentBlue,
                             selectedTextColor = AccentBlue,
                             unselectedIconColor = secondary,
                             unselectedTextColor = secondary,
-                            indicatorColor = if (lightTheme)
-                                Color(0xFFDCEEFF) else Color(0xFF203D5D)
+                            indicatorColor = if (lightTheme) {
+                                Color(0xFFDCEEFF)
+                            } else {
+                                Color(0xFF203D5D)
+                            }
                         )
                     )
                 }
@@ -154,6 +193,7 @@ fun FreedomVPNApp() {
     }
 }
 
+// 首页
 @Composable
 fun HomePage(
     connected: Boolean,
@@ -181,9 +221,7 @@ fun HomePage(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text("当前连接状态", color = secondary)
-
                 Spacer(Modifier.height(20.dp))
-
                 Box(
                     modifier = Modifier
                         .size(150.dp)
@@ -210,16 +248,12 @@ fun HomePage(
                         )
                     }
                 }
-
                 Spacer(Modifier.height(16.dp))
-
                 Text(
                     if (connected) "演示状态：已连接" else "尚未连接 VPN",
                     color = if (connected) Color(0xFF35D49A) else secondary
                 )
-
                 Spacer(Modifier.height(6.dp))
-
                 Text(
                     "当前为界面演示，尚未建立真实 VPN 隧道",
                     color = secondary,
@@ -229,16 +263,13 @@ fun HomePage(
         }
 
         Spacer(Modifier.height(20.dp))
-
         Text(
             "当前节点",
             color = fg,
             fontSize = 19.sp,
             fontWeight = FontWeight.Bold
         )
-
         Spacer(Modifier.height(10.dp))
-
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = card)
@@ -257,19 +288,22 @@ fun HomePage(
         }
 
         Spacer(Modifier.height(18.dp))
-
         Text("网络状态", color = fg, fontSize = 19.sp)
         Spacer(Modifier.height(10.dp))
-
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatusCard("下载速度", "— MB/s", card, fg, secondary,
-                Modifier.weight(1f))
-            StatusCard("上传速度", "— MB/s", card, fg, secondary,
-                Modifier.weight(1f))
+            StatusCard(
+                "下载速度", "— MB/s", card, fg, secondary,
+                Modifier.weight(1f)
+            )
+            StatusCard(
+                "上传速度", "— MB/s", card, fg, secondary,
+                Modifier.weight(1f)
+            )
         }
     }
 }
 
+// 节点页面
 @Composable
 fun NodePage(
     nodes: List<VpnNode>,
@@ -291,22 +325,19 @@ fun NodePage(
             fontSize = 23.sp,
             fontWeight = FontWeight.Bold
         )
-
         Spacer(Modifier.height(6.dp))
         Text("选择你想使用的地区", color = secondary)
-
         Spacer(Modifier.height(18.dp))
 
         nodes.forEach { node ->
-            val isSelected = selected.name == node.name
-
+            val isSelected = selected == node
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 12.dp)
                     .clickable { onSelect(node) },
                 shape = RoundedCornerShape(18.dp),
-colors = CardDefaults.cardColors(containerColor = card)
+                colors = CardDefaults.cardColors(containerColor = card)
             ) {
                 Row(
                     modifier = Modifier
@@ -315,9 +346,7 @@ colors = CardDefaults.cardColors(containerColor = card)
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(node.flag, fontSize = 34.sp)
-
                     Spacer(Modifier.width(14.dp))
-
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             node.name,
@@ -328,7 +357,6 @@ colors = CardDefaults.cardColors(containerColor = card)
                         Text(node.location, color = secondary, fontSize = 12.sp)
                         Text("延迟：待检测", color = secondary, fontSize = 11.sp)
                     }
-
                     Text(
                         if (isSelected) "已选择" else "选择",
                         color = if (isSelected) Color(0xFF35D49A)
@@ -340,15 +368,20 @@ colors = CardDefaults.cardColors(containerColor = card)
         }
 
         Text(
-            "提示：以上为地区示例节点，尚未配置真实服务器。",
+            "地区示例节点尚未配置真实服务器；导入节点也需要后续接入 VPN 引擎。",
             color = secondary,
             fontSize = 11.sp
         )
     }
 }
 
+// 监控页面
 @Composable
-fun MonitorPage(card: Color, fg: Color, secondary: Color) {
+fun MonitorPage(
+    card: Color,
+    fg: Color,
+    secondary: Color
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -361,30 +394,24 @@ fun MonitorPage(card: Color, fg: Color, secondary: Color) {
             fontSize = 23.sp,
             fontWeight = FontWeight.Bold
         )
-
         Spacer(Modifier.height(18.dp))
-
         StatusCard(
             "实时下载速度", "— MB/s", card, fg, secondary,
             Modifier.fillMaxWidth()
         )
-
         Spacer(Modifier.height(12.dp))
-
         StatusCard(
             "实时上传速度", "— MB/s", card, fg, secondary,
             Modifier.fillMaxWidth()
         )
-
         Spacer(Modifier.height(12.dp))
-
         StatusCard(
             "累计流量", "等待真实连接", card, fg, secondary,
             Modifier.fillMaxWidth()
         )
     }
 }
-
+// 我的页面
 @Composable
 fun ProfilePage(
     card: Color,
@@ -411,6 +438,7 @@ fun ProfilePage(
             "应用名称" to "FreedomVPN",
             "应用版本" to "1.0",
             "主题模式" to if (lightTheme) "浅色模式" else "深色模式",
+            "订阅管理" to "请使用底部订阅页面",
             "服务器管理" to "即将开放",
             "关于我们" to "FreedomVPN"
         ).forEach { item ->
@@ -435,6 +463,7 @@ fun ProfilePage(
     }
 }
 
+// 通用状态卡片
 @Composable
 fun StatusCard(
     title: String,
