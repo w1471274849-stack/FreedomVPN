@@ -1,3 +1,4 @@
+
 package com.freedomvpn.app
 
 import android.os.Bundle
@@ -6,8 +7,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,8 +29,7 @@ private val MutedText = Color(0xFF91A8C3)
 data class VpnNode(
     val name: String,
     val flag: String,
-    val location: String,
-    val description: String
+    val location: String
 )
 
 class MainActivity : ComponentActivity() {
@@ -49,41 +47,38 @@ fun FreedomVPNApp() {
     var lightTheme by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableIntStateOf(0) }
 
-    val nodes = remember {
-        listOf(
-            VpnNode("美国", "🇺🇸", "United States", "美国地区示例节点"),
-            VpnNode("日本", "🇯🇵", "Japan", "日本地区示例节点"),
-            VpnNode("香港", "🇭🇰", "Hong Kong", "香港地区示例节点"),
-            VpnNode("新加坡", "🇸🇬", "Singapore", "新加坡地区示例节点")
-        )
-    }
+    val nodes = listOf(
+        VpnNode("美国", "🇺🇸", "United States"),
+        VpnNode("日本", "🇯🇵", "Japan"),
+        VpnNode("香港", "🇭🇰", "Hong Kong"),
+        VpnNode("新加坡", "🇸🇬", "Singapore")
+    )
 
     var selectedNode by remember { mutableStateOf(nodes[0]) }
 
-    val background = if (lightTheme) Color(0xFFF2F6FC) else Navy
+    val bg = if (lightTheme) Color(0xFFF2F6FC) else Navy
     val card = if (lightTheme) Color.White else CardBlue
-    val textColor = if (lightTheme) Color(0xFF14243A) else Color.White
+    val fg = if (lightTheme) Color(0xFF14243A) else Color.White
     val secondary = if (lightTheme) Color(0xFF63758B) else MutedText
 
     MaterialTheme {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(background)
-                .padding(horizontal = 18.dp)
+                .background(bg)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 18.dp, bottom = 12.dp),
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
                     Text(
                         "FreedomVPN",
-                        color = textColor,
-                        fontSize = 26.sp,
+                        color = fg,
+                        fontSize = 25.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
@@ -103,90 +98,81 @@ fun FreedomVPNApp() {
                 }
             }
 
+            // 页面内容区域：根据 selectedTab 显示不同页面
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
             ) {
                 when (selectedTab) {
-                    0 -> HomeScreen(
-                        connected,
-                        { connected = !connected },
-                        selectedNode,
-                        card,
-                        textColor,
-                        secondary
+                    0 -> HomePage(
+                        connected, { connected = !connected },
+                        selectedNode, card, fg, secondary
                     )
 
-                    1 -> NodeScreen(
-                        nodes,
-                        selectedNode,
+                    1 -> NodePage(
+                        nodes, selectedNode,
                         { selectedNode = it },
-                        card,
-                        textColor,
-                        secondary
+                        card, fg, secondary
                     )
 
-                    2 -> MonitorScreen(
-                        card,
-                        textColor,
-                        secondary
-                    )
+                    2 -> MonitorPage(card, fg, secondary)
 
-                    else -> ProfileScreen(
-                        card,
-                        textColor,
-                        secondary,
-                        lightTheme
-                    )
+                    3 -> ProfilePage(card, fg, secondary, lightTheme)
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceAround
+            // 官方底部导航栏
+            NavigationBar(
+                containerColor = card
             ) {
-                listOf("首页", "节点", "监控", "我的")
-                    .forEachIndexed { index, title ->
-                        TextButton(
-                            onClick = { selectedTab = index }
-                        ) {
+                val tabs = listOf("首页", "节点", "监控", "我的")
+
+                tabs.forEachIndexed { index, title ->
+                    NavigationBarItem(
+                        selected = selectedTab == index,
+                        onClick = { selectedTab = index },
+                        icon = {
                             Text(
-                                title,
-                                color = if (selectedTab == index)
-                                    AccentBlue else secondary,
-                                fontWeight = if (selectedTab == index)
-                                    FontWeight.Bold else FontWeight.Normal
+                                listOf("⌂", "◎", "▥", "●")[index],
+                                fontSize = 20.sp
                             )
-                        }
-                    }
+                        },
+                        label = { Text(title) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = AccentBlue,
+                            selectedTextColor = AccentBlue,
+                            unselectedIconColor = secondary,
+                            unselectedTextColor = secondary,
+                            indicatorColor = if (lightTheme)
+                                Color(0xFFDCEEFF) else Color(0xFF203D5D)
+                        )
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-fun HomeScreen(
+fun HomePage(
     connected: Boolean,
     onConnect: () -> Unit,
-    selectedNode: VpnNode,
+    node: VpnNode,
     card: Color,
-    textColor: Color,
+    fg: Color,
     secondary: Color
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .padding(18.dp)
     ) {
-        Spacer(Modifier.height(14.dp))
-
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = card),
-            shape = RoundedCornerShape(24.dp)
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = card)
         ) {
             Column(
                 modifier = Modifier
@@ -219,29 +205,25 @@ fun HomeScreen(
                     ) {
                         Text(
                             if (connected) "断开" else "连接",
-                            color = Color.White,
                             fontSize = 23.sp,
-                            fontWeight = FontWeight.Bold
+                            color = Color.White
                         )
                     }
                 }
 
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(16.dp))
 
                 Text(
-                    if (connected) "演示状态：已连接"
-                    else "尚未连接 VPN",
-                    color = if (connected)
-                        Color(0xFF35D49A) else secondary,
-                    fontSize = 16.sp
+                    if (connected) "演示状态：已连接" else "尚未连接 VPN",
+                    color = if (connected) Color(0xFF35D49A) else secondary
                 )
 
                 Spacer(Modifier.height(6.dp))
 
                 Text(
-                    "当前版本为界面演示",
+                    "当前为界面演示，尚未建立真实 VPN 隧道",
                     color = secondary,
-                    fontSize = 12.sp
+                    fontSize = 11.sp
                 )
             }
         }
@@ -250,7 +232,7 @@ fun HomeScreen(
 
         Text(
             "当前节点",
-            color = textColor,
+            color = fg,
             fontSize = 19.sp,
             fontWeight = FontWeight.Bold
         )
@@ -259,148 +241,106 @@ fun HomeScreen(
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = card),
-            shape = RoundedCornerShape(18.dp)
+            colors = CardDefaults.cardColors(containerColor = card)
         ) {
             Row(
                 modifier = Modifier.padding(18.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(selectedNode.flag, fontSize = 30.sp)
+                Text(node.flag, fontSize = 30.sp)
                 Spacer(Modifier.width(14.dp))
                 Column {
-                    Text(
-                        selectedNode.name,
-                        color = textColor,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        selectedNode.location,
-                        color = secondary,
-                        fontSize = 12.sp
-                    )
+                    Text(node.name, color = fg, fontSize = 17.sp)
+                    Text(node.location, color = secondary, fontSize = 12.sp)
                 }
             }
         }
 
         Spacer(Modifier.height(18.dp))
 
-        Text(
-            "网络状态",
-            color = textColor,
-            fontSize = 19.sp,
-            fontWeight = FontWeight.Bold
-        )
-
+        Text("网络状态", color = fg, fontSize = 19.sp)
         Spacer(Modifier.height(10.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatusCard(
-                "下载速度", "— MB/s", card, textColor, secondary,
-                Modifier.weight(1f)
-            )
-            StatusCard(
-                "上传速度", "— MB/s", card, textColor, secondary,
-                Modifier.weight(1f)
-            )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatusCard("下载速度", "— MB/s", card, fg, secondary,
+                Modifier.weight(1f))
+            StatusCard("上传速度", "— MB/s", card, fg, secondary,
+                Modifier.weight(1f))
         }
-
-        Spacer(Modifier.height(20.dp))
     }
 }
 
 @Composable
-fun NodeScreen(
+fun NodePage(
     nodes: List<VpnNode>,
-    selectedNode: VpnNode,
+    selected: VpnNode,
     onSelect: (VpnNode) -> Unit,
     card: Color,
-    textColor: Color,
+    fg: Color,
     secondary: Color
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        Spacer(Modifier.height(12.dp))
-
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(18.dp)
+    ) {
         Text(
             "选择节点",
-            color = textColor,
+            color = fg,
             fontSize = 23.sp,
             fontWeight = FontWeight.Bold
         )
 
         Spacer(Modifier.height(6.dp))
-
-        Text(
-            "选择你想使用的地区",
-            color = secondary,
-            fontSize = 13.sp
-        )
+        Text("选择你想使用的地区", color = secondary)
 
         Spacer(Modifier.height(18.dp))
 
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(nodes) { node ->
-                val selected = selectedNode.name == node.name
+        nodes.forEach { node ->
+            val isSelected = selected.name == node.name
 
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = card
-                    ),
-                    shape = RoundedCornerShape(18.dp)
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp)
+                    .clickable { onSelect(node) },
+                shape = RoundedCornerShape(18.dp),
+colors = CardDefaults.cardColors(containerColor = card)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(node) }
-                            .padding(18.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(node.flag, fontSize = 34.sp)
+                    Text(node.flag, fontSize = 34.sp)
 
-                        Spacer(Modifier.width(14.dp))
+                    Spacer(Modifier.width(14.dp))
 
-                        Column(
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                node.name,
-                                color = textColor,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-
-                            Text(
-                                node.description,
-                                color = secondary,
-                                fontSize = 12.sp
-                            )
-
-                            Text(
-                                "延迟：待检测",
-                                color = secondary,
-                                fontSize = 11.sp
-                            )
-                        }
-
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            if (selected) "已选择" else "选择",
-                            color = if (selected)
-                                Color(0xFF35D49A) else AccentBlue,
+                            node.name,
+                            color = fg,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.Bold
                         )
+                        Text(node.location, color = secondary, fontSize = 12.sp)
+                        Text("延迟：待检测", color = secondary, fontSize = 11.sp)
                     }
+
+                    Text(
+                        if (isSelected) "已选择" else "选择",
+                        color = if (isSelected) Color(0xFF35D49A)
+                        else AccentBlue,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-
         Text(
-            "提示：当前为地区示例列表，尚未配置真实服务器。",
+            "提示：以上为地区示例节点，尚未配置真实服务器。",
             color = secondary,
             fontSize = 11.sp
         )
@@ -408,21 +348,16 @@ fun NodeScreen(
 }
 
 @Composable
-fun MonitorScreen(
-    card: Color,
-    textColor: Color,
-    secondary: Color
-) {
+fun MonitorPage(card: Color, fg: Color, secondary: Color) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .padding(18.dp)
     ) {
-        Spacer(Modifier.height(18.dp))
-
         Text(
             "网络监控",
-            color = textColor,
+            color = fg,
             fontSize = 23.sp,
             fontWeight = FontWeight.Bold
         )
@@ -430,51 +365,42 @@ fun MonitorScreen(
         Spacer(Modifier.height(18.dp))
 
         StatusCard(
-            "实时下载速度",
-            "— MB/s",
-            card,
-            textColor,
-            secondary,
+            "实时下载速度", "— MB/s", card, fg, secondary,
             Modifier.fillMaxWidth()
         )
 
         Spacer(Modifier.height(12.dp))
 
         StatusCard(
-            "实时上传速度",
-            "— MB/s",
-            card,
-            textColor,
-            secondary,
+            "实时上传速度", "— MB/s", card, fg, secondary,
             Modifier.fillMaxWidth()
         )
 
         Spacer(Modifier.height(12.dp))
 
         StatusCard(
-            "累计流量",
-            "等待真实连接",
-            card,
-            textColor,
-            secondary,
+            "累计流量", "等待真实连接", card, fg, secondary,
             Modifier.fillMaxWidth()
         )
     }
 }
 
 @Composable
-fun ProfileScreen(
+fun ProfilePage(
     card: Color,
-    textColor: Color,
+    fg: Color,
     secondary: Color,
     lightTheme: Boolean
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        Spacer(Modifier.height(18.dp))
-
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(18.dp)
+    ) {
         Text(
             "我的",
-            color = textColor,
+            color = fg,
             fontSize = 23.sp,
             fontWeight = FontWeight.Bold
         )
@@ -492,16 +418,16 @@ fun ProfileScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 12.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = card
-                ),
+                colors = CardDefaults.cardColors(containerColor = card),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(item.first, color = textColor)
+                    Text(item.first, color = fg)
                     Text(item.second, color = secondary)
                 }
             }
@@ -514,7 +440,7 @@ fun StatusCard(
     title: String,
     value: String,
     card: Color,
-    textColor: Color,
+    fg: Color,
     secondary: Color,
     modifier: Modifier = Modifier
 ) {
@@ -528,7 +454,7 @@ fun StatusCard(
             Spacer(Modifier.height(8.dp))
             Text(
                 value,
-                color = textColor,
+                color = fg,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold
             )
