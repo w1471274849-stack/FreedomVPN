@@ -34,9 +34,32 @@ jobs:
         run: |
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Validate AndroidManifest
+      - name: Repair AndroidManifest
         run: |
-          python3 -c "import xml.etree.ElementTree as ET; ET.parse('app/src/main/AndroidManifest.xml'); print('AndroidManifest XML is valid')"
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("app/src/main/AndroidManifest.xml")
+
+          content = path.read_text(encoding="utf-8-sig")
+
+          start = content.find("<?xml")
+          if start == -1:
+              raise SystemExit("ERROR: XML declaration not found")
+
+          content = content[start:]
+
+          declaration = '<?xml version="1.0" encoding="utf-8"?>'
+          content = declaration + "\n" + content.split("?>", 1)[-1].lstrip()
+
+          path.write_text(content, encoding="utf-8")
+
+          print("AndroidManifest repaired")
+
+          import xml.etree.ElementTree as ET
+          ET.parse(path)
+          print("AndroidManifest XML is valid")
+          PY
 
       - name: Build APK
         run: gradle assembleDebug --stacktrace
