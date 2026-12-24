@@ -52,6 +52,9 @@ fun FreedomVPNApp() {
     var connected by remember { mutableStateOf(false) }
     var lightTheme by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableIntStateOf(0) }
+var showManualNodeScreen by remember {
+    mutableStateOf(false)
+}
 
 val context = LocalContext.current
 
