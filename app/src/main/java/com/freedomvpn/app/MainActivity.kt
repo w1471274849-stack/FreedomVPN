@@ -123,7 +123,33 @@ val subscriptionRepository = remember {
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                when (selectedTab) {
+                if (showManualNodeScreen) {
+    ManualNodeScreen(
+        repository = subscriptionRepository,
+        onNodeAdded = { manualNode ->
+            val newNode = VpnNode(
+                name = manualNode.name,
+                flag = when (manualNode.country) {
+                    "美国" -> "🇺🇸"
+                    "日本" -> "🇯🇵"
+                    "香港" -> "🇭🇰"
+                    "新加坡" -> "🇸🇬"
+                    else -> "🌐"
+                },
+                location = manualNode.country,
+                protocol = manualNode.protocol
+            )
+
+            nodes = nodes + newNode
+            selectedNode = newNode
+            showManualNodeScreen = false
+        },
+        onBack = {
+            showManualNodeScreen = false
+        }
+    )
+} else {
+    when (selectedTab) {
                     0 -> HomePage(
                         connected,
                         { connected = !connected },
@@ -133,15 +159,17 @@ val subscriptionRepository = remember {
                         secondary
                     )
 
-                    1 -> NodePage(
-                        nodes,
-                        selectedNode,
-                        { selectedNode = it },
-                        card,
-                        fg,
-                        secondary
-                    )
-
+  1 -> NodePage(
+    nodes,
+    selectedNode,
+    { selectedNode = it },
+    card,
+    fg,
+    secondary,
+    onAddManual = {
+        showManualNodeScreen = true
+    }
+)
                     2 -> MonitorPage(card, fg, secondary)
 
                     3 -> SubscriptionScreen(
