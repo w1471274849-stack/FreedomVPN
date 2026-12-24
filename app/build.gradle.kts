@@ -41,5 +41,8 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.8.5")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
 
+    // sing-box VPN 引擎
+    implementation("com.github.singbox-libbox:libbox-android:1.14.11")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
