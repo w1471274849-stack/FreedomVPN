@@ -5,19 +5,27 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * FreedomVPN 本地订阅管理
- * 使用 SharedPreferences 保存订阅数据
+ * FreedomVPN 本地数据管理
  */
 class SubscriptionRepository(context: Context) {
 
     private val preferences = context.applicationContext
-        .getSharedPreferences("freedom_vpn_subscriptions", Context.MODE_PRIVATE)
+        .getSharedPreferences(
+            "freedom_vpn_subscriptions",
+            Context.MODE_PRIVATE
+        )
 
     private val subscriptions = mutableListOf<VpnSubscription>()
+    private val manualNodes = mutableListOf<ManualVpnNode>()
 
     init {
-        load()
+        loadSubscriptions()
+        loadManualNodes()
     }
+
+    // =========================
+    // 订阅管理
+    // =========================
 
     @Synchronized
     fun getAll(): List<VpnSubscription> {
@@ -30,20 +38,15 @@ class SubscriptionRepository(context: Context) {
         if (subscriptions.any { it.url == subscription.url }) return false
 
         subscriptions.add(subscription)
-        save()
+        saveSubscriptions()
         return true
     }
 
     @Synchronized
     fun delete(id: String): Boolean {
         val removed = subscriptions.removeAll { it.id == id }
-        if (removed) save()
+        if (removed) saveSubscriptions()
         return removed
-    }
-
-    @Synchronized
-    fun findById(id: String): VpnSubscription? {
-        return subscriptions.find { it.id == id }
     }
 
     @Synchronized
@@ -55,21 +58,69 @@ class SubscriptionRepository(context: Context) {
         if (index == -1) return false
 
         subscriptions[index] = subscription
-        save()
+        saveSubscriptions()
+        return true
+    }
+
+    // =========================
+    // 手动节点管理
+    // =========================
+
+    @Synchronized
+    fun getAllManualNodes(): List<ManualVpnNode> {
+        return manualNodes.toList()
+    }
+
+    @Synchronized
+    fun addManualNode(node: ManualVpnNode): Boolean {
+        if (node.name.isBlank()) return false
+        if (node.server.isBlank()) return false
+        if (node.port !in 1..65535) return false
+
+        if (manualNodes.any {
+                it.server == node.server &&
+                it.port == node.port
+            }) {
+            return false
+        }
+
+        manualNodes.add(node)
+        saveManualNodes()
         return true
     }
 
     @Synchronized
-    fun clear() {
-        subscriptions.clear()
-        save()
+    fun deleteManualNode(id: String): Boolean {
+        val removed = manualNodes.removeAll {
+            it.id == id
+        }
+
+        if (removed) saveManualNodes()
+        return removed
     }
 
-    private fun save() {
-        val jsonArray = JSONArray()
+    @Synchronized
+    fun updateManualNode(node: ManualVpnNode): Boolean {
+        val index = manualNodes.indexOfFirst {
+            it.id == node.id
+        }
+
+        if (index == -1) return false
+
+        manualNodes[index] = node
+        saveManualNodes()
+        return true
+    }
+
+    // =========================
+    // 保存订阅
+    // =========================
+
+    private fun saveSubscriptions() {
+        val array = JSONArray()
 
         subscriptions.forEach { item ->
-            val json = JSONObject().apply {
+            array.put(JSONObject().apply {
                 put("id", item.id)
                 put("name", item.name)
                 put("url", item.url)
@@ -77,41 +128,104 @@ class SubscriptionRepository(context: Context) {
                 put("nodeCount", item.nodeCount)
                 put("enabled", item.enabled)
                 put("status", item.status)
-            }
-            jsonArray.put(json)
+            })
         }
 
         preferences.edit()
-            .putString("subscriptions", jsonArray.toString())
+            .putString("subscriptions", array.toString())
             .apply()
     }
 
-    private fun load() {
+    // =========================
+    // 读取订阅
+    // =========================
+
+    private fun loadSubscriptions() {
         subscriptions.clear()
 
-        val savedData = preferences.getString("subscriptions", null)
+        val saved = preferences.getString("subscriptions", null)
             ?: return
 
         try {
-            val jsonArray = JSONArray(savedData)
+            val array = JSONArray(saved)
 
-            for (i in 0 until jsonArray.length()) {
-                val json = jsonArray.getJSONObject(i)
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
 
                 subscriptions.add(
                     VpnSubscription(
-                        id = json.getString("id"),
-                        name = json.getString("name"),
-                        url = json.getString("url"),
-                        lastUpdated = json.optLong("lastUpdated", 0L),
-                        nodeCount = json.optInt("nodeCount", 0),
-                        enabled = json.optBoolean("enabled", true),
-                        status = json.optString("status", "未更新")
+                        id = item.getString("id"),
+                        name = item.getString("name"),
+                        url = item.getString("url"),
+                        lastUpdated = item.optLong("lastUpdated", 0L),
+                        nodeCount = item.optInt("nodeCount", 0),
+                        enabled = item.optBoolean("enabled", true),
+                        status = item.optString("status", "未更新")
                     )
                 )
             }
         } catch (_: Exception) {
             subscriptions.clear()
+        }
+    }
+
+    // =========================
+    // 保存手动节点
+    // =========================
+
+    private fun saveManualNodes() {
+        val array = JSONArray()
+
+        manualNodes.forEach { node ->
+            array.put(JSONObject().apply {
+                put("id", node.id)
+                put("name", node.name)
+                put("country", node.country)
+                put("protocol", node.protocol)
+                put("server", node.server)
+                put("port", node.port)
+                put("password", node.password)
+                put("uuid", node.uuid)
+                put("remark", node.remark)
+            })
+        }
+
+        preferences.edit()
+            .putString("manual_nodes", array.toString())
+            .apply()
+    }
+
+    // =========================
+    // 读取手动节点
+    // =========================
+
+    private fun loadManualNodes() {
+        manualNodes.clear()
+
+        val saved = preferences.getString("manual_nodes", null)
+            ?: return
+        try {
+            val array = JSONArray(saved)
+
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+
+                manualNodes.add(
+                    ManualVpnNode(
+                        id = item.getString("id"),
+                        name = item.getString("name"),
+                        country = item.getString("country"),
+                        protocol = item.getString("protocol"),
+                        server = item.getString("server"),
+                        port = item.getInt("port"),
+                        password = item.optString("password", ""),
+                        uuid = item.optString("uuid", ""),
+                        remark = item.optString("remark", "")
+                    )
+                )
+            }
+        } catch (_: Exception) {
+            manualNodes.clear()
         }
     }
 }
