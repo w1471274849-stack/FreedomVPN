@@ -1,0 +1,194 @@
+
+package com.freedomvpn.app
+
+import android.content.Context
+import android.net.VpnService
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.LinkProperties
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.util.Log
+
+import io.nekohasekai.libbox.PlatformInterface
+import io.nekohasekai.libbox.StringIterator
+import io.nekohasekai.libbox.NetworkInterfaceIterator
+import io.nekohasekai.libbox.TunOptions
+import io.nekohasekai.libbox.RoutePrefix
+import io.nekohasekai.libbox.RoutePrefixIterator
+import io.nekohasekai.libbox.StringBox
+import io.nekohasekai.libbox.WIFIState
+import io.nekohasekai.libbox.ConnectionOwner
+import io.nekohasekai.libbox.InterfaceUpdateListener
+import io.nekohasekai.libbox.NeighborUpdateListener
+import io.nekohasekai.libbox.NeighborEntryIterator
+import io.nekohasekai.libbox.LocalDNSTransport
+import io.nekohasekai.libbox.BridgeSession
+import io.nekohasekai.libbox.BridgeOptions
+import io.nekohasekai.libbox.PlatformUser
+import io.nekohasekai.libbox.ShellSession
+import io.nekohasekai.libbox.Notification
+
+import java.net.InetAddress
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetSocketAddress
+import java.net.DatagramSocket
+import java.net.Socket
+import java.net.SocketAddress
+import java.util.Collections
+
+private const val PLATFORM_TAG = "FreedomPlatform"
+
+private class FreedomStringIterator(
+    private val values: List<String>
+) : StringIterator {
+
+    private var position = 0
+
+    override fun hasNext(): Boolean {
+        return position < values.size
+    }
+
+    override fun len(): Int {
+        return values.size
+    }
+
+    override fun next(): String {
+        if (!hasNext()) {
+            throw NoSuchElementException("No more strings")
+        }
+
+        return values[position++]
+    }
+}
+
+private class FreedomRoutePrefixIterator(
+    private val values: List<RoutePrefix>
+) : RoutePrefixIterator {
+
+    private var position = 0
+
+    override fun hasNext(): Boolean {
+        return position < values.size
+    }
+
+    override fun next(): RoutePrefix {
+        if (!hasNext()) {
+            throw NoSuchElementException("No more route prefixes")
+        }
+
+        return values[position++]
+    }
+}
+
+
+class FreedomPlatformInterface(
+    private val service: VpnService
+) : PlatformInterface {
+
+    private val context: Context =
+        service.applicationContext
+
+    private val connectivityManager =
+        context.getSystemService(
+            Context.CONNECTIVITY_SERVICE
+        ) as ConnectivityManager
+
+    private val wifiManager =
+        context.getSystemService(
+            Context.WIFI_SERVICE
+        ) as WifiManager
+
+    private var tunFileDescriptor:
+        android.os.ParcelFileDescriptor? = null
+
+    companion object {
+        private const val TAG = PLATFORM_TAG
+    }
+
+
+    fun closeTun() {
+        try {
+            tunFileDescriptor?.close()
+        } catch (e: Exception) {
+            Log.e(TAG, "Close TUN failed", e)
+        } finally {
+            tunFileDescriptor = null
+        }
+    }
+
+    override fun openTun(options: TunOptions): Int {
+        closeTun()
+
+        try {
+            if (VpnService.prepare(service) != null) {
+                throw IllegalStateException("VPN permission not granted")
+            }
+
+            val builder = service.Builder()
+                .setSession("FreedomVPN")
+                .setMtu(options.getMTU())
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                builder.setMetered(false)
+            }
+
+            val ipv4 = options.getInet4Address()
+            while (ipv4.hasNext()) {
+                val address = ipv4.next()
+                builder.addAddress(address.address(), address.prefix())
+            }
+
+            val ipv6 = options.getInet6Address()
+            while (ipv6.hasNext()) {
+                val address = ipv6.next()
+                builder.addAddress(address.address(), address.prefix())
+            }
+
+            if (options.getAutoRoute()) {
+                val dns = options.getDNSServerAddress()
+                while (dns.hasNext()) {
+                    builder.addDnsServer(dns.next())
+                }
+
+                val routes4 = options.getInet4RouteRange()
+                while (routes4.hasNext()) {
+                    val route = routes4.next()
+                    builder.addRoute(route.address(), route.prefix())
+                }
+
+                val routes6 = options.getInet6RouteRange()
+                while (routes6.hasNext()) {
+                    val route = routes6.next()
+                    builder.addRoute(route.address(), route.prefix())
+                }
+            }
+
+            val include = options.getIncludePackage()
+            while (include.hasNext()) {
+                builder.addAllowedApplication(include.next())
+            }
+
+            val exclude = options.getExcludePackage()
+            while (exclude.hasNext()) {
+                builder.addDisallowedApplication(exclude.next())
+            }
+
+            val pfd = builder.establish()
+                ?: throw IllegalStateException("Failed to establish VPN")
+
+            tunFileDescriptor = pfd
+
+            Log.i(TAG, "TUN interface established")
+
+            return pfd.fd
+
+        } catch (e: Exception) {
+            closeTun()
+            Log.e(TAG, "Open TUN failed", e)
+            throw IllegalStateException("Open TUN failed", e)
+        }
+    }
+}
