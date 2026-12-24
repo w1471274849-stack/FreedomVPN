@@ -50,10 +50,9 @@ fun FreedomVPNApp() {
     var lightTheme by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableIntStateOf(0) }
 
-    val subscriptionRepository = remember {
-        SubscriptionRepository()
-    }
-
+val subscriptionRepository = remember {
+    SubscriptionRepository(applicationContext)
+}
     var nodes by remember {
         mutableStateOf(
             listOf(
