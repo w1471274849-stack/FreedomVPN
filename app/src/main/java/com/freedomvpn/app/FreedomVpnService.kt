@@ -174,3 +174,53 @@ class FreedomVpnService : VpnService(), CommandServerHandler {
             Log.e(TAG, "Stop engine failed", e)
         }
     }
+
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int
+    ): Int {
+        when (intent?.action) {
+            ACTION_START -> {
+                Log.i(TAG, "VPN start requested")
+
+                try {
+                    initializeEngine()
+                    startCommandServer()
+
+                    Log.w(
+                        TAG,
+                        "Engine initialized; waiting for a valid VPN configuration"
+                    )
+                } catch (e: Exception) {
+                    Log.e(TAG, "VPN initialization failed", e)
+                    stopEngine()
+                    stopSelf()
+                }
+            }
+
+            ACTION_STOP -> {
+                stopEngine()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+
+            else -> {
+                Log.w(TAG, "Unknown VPN service action")
+                stopSelf()
+            }
+        }
+
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        stopEngine()
+        super.onDestroy()
+        Log.i(TAG, "VPN service destroyed")
+    }
+
+    override fun onBind(intent: Intent?): IBinder? {
+        return super.onBind(intent)
+    }
+}
