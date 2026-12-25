@@ -46,11 +46,6 @@ class FreedomVpnService : VpnService(), CommandServerHandler {
         }
     }
 
-        return SystemProxyStatus().apply {
-            setEnabled(false)
-            setAvailable(false)
-        }
-    }
 
     override fun serviceReload() {
         Log.i(TAG, "Service reload requested")
